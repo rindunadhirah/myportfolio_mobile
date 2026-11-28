@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/models/item_homepage.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/experience_list_screen.dart';
 import 'package:myportofolio_mobile/screens/login_screen.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 import 'package:myportofolio_mobile/screens/project_list_screen.dart';
@@ -60,6 +61,8 @@ class ProjectCard extends StatelessWidget {
     switch (item.action) {
       case PortfolioAction.viewProjects:
         _open(context, const ProjectListScreen());
+      case PortfolioAction.viewExperiences:
+        _open(context, const ExperienceListScreen());
       case PortfolioAction.addProject:
         if (await ensureLoggedIn(context) && context.mounted) {
           _open(context, const ProjectFormPage());
