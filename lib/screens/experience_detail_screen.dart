@@ -1,17 +1,27 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/models/experience.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/theme/portfolio_theme.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:provider/provider.dart';
 
 /// Shows the complete information for one portfolio experience.
-class ExperienceDetailScreen extends StatelessWidget {
+class ExperienceDetailScreen extends StatefulWidget {
   const ExperienceDetailScreen({required this.experience, super.key});
 
   final Experience experience;
 
   @override
+  State<ExperienceDetailScreen> createState() => _ExperienceDetailScreenState();
+}
+
+class _ExperienceDetailScreenState extends State<ExperienceDetailScreen> {
+  bool _isDeleting = false;
+
+  @override
   Widget build(BuildContext context) {
+    final experience = widget.experience;
     final thumbnailUrl = context.read<ApiClient>().resolveMediaUrl(
       experience.thumbnail ?? '',
     );
@@ -95,12 +105,96 @@ class ExperienceDetailScreen extends StatelessWidget {
                   ),
                 if (experience.id != null)
                   _DetailSection(title: 'Record ID', content: experience.id!),
+                if (context.watch<AuthState>().isLoggedIn) ...[
+                  const Divider(height: 32),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: OutlinedButton.icon(
+                      onPressed: _isDeleting ? null : _confirmDelete,
+                      icon: _isDeleting
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.delete_outline),
+                      label: Text(
+                        _isDeleting
+                            ? 'Deleting Experience...'
+                            : 'Delete Experience',
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDelete() async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete this experience?'),
+        content: Text(
+          'This will permanently remove ${widget.experience.title} from your portfolio.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldDelete != true || !mounted) return;
+    if (!await ensureLoggedIn(context) || !mounted) return;
+
+    setState(() => _isDeleting = true);
+    try {
+      await _deleteWithAuthentication();
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _isDeleting = false);
+    }
+  }
+
+  Future<void> _deleteWithAuthentication() async {
+    final experienceId = widget.experience.id;
+    if (experienceId == null) {
+      throw const ApiException('This experience has no record ID.');
+    }
+
+    final authState = context.read<AuthState>();
+    final apiClient = context.read<ApiClient>();
+
+    try {
+      await apiClient.deleteExperience(experienceId, token: authState.token!);
+    } on ApiException catch (error) {
+      if (error.statusCode != 401) rethrow;
+
+      try {
+        await authState.logout();
+      } on ApiException {
+        // The local token is cleared even when server logout fails.
+      }
+      if (!mounted || !await ensureLoggedIn(context)) rethrow;
+
+      await apiClient.deleteExperience(experienceId, token: authState.token!);
+    }
   }
 }
 

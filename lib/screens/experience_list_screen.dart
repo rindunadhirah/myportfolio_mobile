@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/models/experience.dart';
 import 'package:myportofolio_mobile/screens/experience_detail_screen.dart';
+import 'package:myportofolio_mobile/screens/experience_form.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/theme/portfolio_theme.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 import 'package:provider/provider.dart';
 
@@ -68,11 +70,26 @@ class _ExperienceListScreenState extends State<ExperienceListScreen> {
     unawaited(_reload());
   }
 
+  Future<void> _openExperienceForm() async {
+    if (!await ensureLoggedIn(context) || !mounted) return;
+
+    final wasCreated = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const ExperienceFormPage()),
+    );
+    if (wasCreated == true && mounted) await _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('My Experience')),
       drawer: const LeftDrawer(),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _openExperienceForm,
+        icon: const Icon(Icons.add),
+        label: const Text('Add Experience'),
+      ),
       body: Column(
         children: [
           _ExperienceFilters(
@@ -124,8 +141,10 @@ class _ExperienceListScreenState extends State<ExperienceListScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                     itemCount: experiences.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 14),
-                    itemBuilder: (context, index) =>
-                        _ExperienceListCard(experience: experiences[index]),
+                    itemBuilder: (context, index) => _ExperienceListCard(
+                      experience: experiences[index],
+                      onDeleted: _reload,
+                    ),
                   ),
                 );
               },
@@ -217,9 +236,13 @@ class _ExperienceFilters extends StatelessWidget {
 }
 
 class _ExperienceListCard extends StatelessWidget {
-  const _ExperienceListCard({required this.experience});
+  const _ExperienceListCard({
+    required this.experience,
+    required this.onDeleted,
+  });
 
   final Experience experience;
+  final Future<void> Function() onDeleted;
 
   @override
   Widget build(BuildContext context) {
@@ -231,13 +254,14 @@ class _ExperienceListCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       color: PortfolioPalette.navy,
       child: InkWell(
-        onTap: () {
-          Navigator.push(
+        onTap: () async {
+          final wasDeleted = await Navigator.push<bool>(
             context,
             MaterialPageRoute(
               builder: (_) => ExperienceDetailScreen(experience: experience),
             ),
           );
+          if (wasDeleted == true) await onDeleted();
         },
         child: Padding(
           padding: const EdgeInsets.all(18),
