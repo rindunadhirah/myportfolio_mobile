@@ -224,7 +224,7 @@ class _ExperienceFilters extends StatelessWidget {
 
           return Row(
             children: [
-              Expanded(flex: 2, child: searchField),
+              Expanded(child: searchField),
               const SizedBox(width: 12),
               Expanded(child: categoryField),
             ],
