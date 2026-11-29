@@ -1,26 +1,31 @@
 # MyPortfolio Mobile
 
-MyPortfolio Mobile is a Flutter application that introduces my personal portfolio. It displays my student information and connects to my Django REST API to load projects, authenticate users, and save project data.
+[![CI](https://github.com/rindunadhirah/myportfolio_mobile/actions/workflows/main.yaml/badge.svg)](https://github.com/rindunadhirah/myportfolio_mobile/actions/workflows/main.yaml)
+
+MyPortfolio Mobile is a Flutter application that introduces my personal portfolio. It displays my student information and connects to my Django REST API to load projects and experiences, authenticate users, and save portfolio data.
 
 This project continues the personal portfolio ecosystem that I previously built with Django. The mobile application is stored in a separate repository from the Django project.
 
 ## Features
 
 - Displays my NPM, full name, and PBP class
-- Provides four portfolio action cards with different colors
-- Provides a drawer for navigation between Home, Projects, Add Project, and Add Experience
+- Provides five responsive portfolio action cards with different colors
+- Provides a drawer for navigation between Home, Projects, Experience, and protected forms
 - Loads real project data from Django with loading, error, empty, retry, and refresh states
 - Displays project details, contributions, technologies, dates, and optional images
 - Uses token login and logout with protected project creation
 - Validates project information and saves it through the authenticated API
 - Displays submitted project information in a confirmation dialog
-- Provides an experience form with categories, dates, and ongoing status
+- Loads Experience data publicly with search, category filters, refresh, and retry
+- Displays complete Experience details and optional thumbnails
+- Provides an authenticated Experience form with categories, dates, and ongoing status
+- Supports authenticated Experience deletion with confirmation and automatic refresh
 - Checks empty spaces, text length, required dates, and date order
 - Uses a date picker to make date input easier and more accurate
-- Displays all submitted experience information in a confirmation dialog
+- Displays saved Experience information returned by Django in a confirmation dialog
 - Adjusts the card layout for desktop, tablet, and mobile screens
 - Uses reusable and separated model and widget files
-- Includes unit and widget tests for API calls, authentication, navigation, validation, and form submission
+- Includes unit and widget tests for GET, POST, DELETE, authentication, navigation, validation, and responsive layouts
 - Uses GitHub Actions to run checks and build a downloadable release APK
 
 ## Requirements
@@ -28,7 +33,7 @@ This project continues the personal portfolio ecosystem that I previously built 
 - Flutter 3.47.9 or a compatible stable version
 - Dart 3.13.7 or a compatible version
 - Chrome, an Android emulator, or an Android device
-- The Django portfolio backend from Tutorial 07 and Tutorial 10
+- The Django portfolio backend from Assignment 6 and Tutorial 10
 
 ## How to Run the Project
 
@@ -53,7 +58,7 @@ This project continues the personal portfolio ecosystem that I previously built 
 4. Generate the JSON serialization file.
 
    ```bash
-   dart run build_runner build
+   dart run build_runner build --delete-conflicting-outputs
    ```
 
 5. Start the Django backend from the separate `myportfolio` repository.
@@ -70,12 +75,20 @@ This project continues the personal portfolio ecosystem that I previously built 
 
 Android emulators use `http://10.0.2.2:8000` by default, so no Dart define is needed when running with `flutter run` on an emulator.
 
+## Backend and API
+
+- Django backend repository: [myportfolio](https://github.com/rindunadhirah/myportfolio)
+- Deployed Django website: [MyPortfolio on PWS](https://rindu-maharani-myportofolio.pws.cs.ui.ac.id/)
+- Local Experience API: `http://localhost:8000/api/v1/experiences/`
+
+The public GET endpoint can be opened without login. POST and DELETE requests require a valid Django token and an account with the required permission.
+
 ## Code Quality Checks
 
 Run these commands from the project root before committing changes.
 
 ```bash
-dart run build_runner build
+dart run build_runner build --delete-conflicting-outputs
 dart format .
 flutter analyze
 flutter test
@@ -88,10 +101,13 @@ lib/
   main.dart
   config.dart
   models/
+    experience.dart
     item_homepage.dart
     project.dart
   screens/
+    experience_detail_screen.dart
     experience_form.dart
+    experience_list_screen.dart
     login_screen.dart
     menu.dart
     project_form.dart
@@ -122,11 +138,14 @@ test/
 - `project_form.dart` validates and submits authenticated project data to Django.
 - `project_list_screen.dart` loads projects and handles loading, error, empty, and refresh states.
 - `project_detail_screen.dart` displays complete information for one project.
+- `experience_list_screen.dart` loads, searches, filters, refreshes, and displays Experience data.
+- `experience_detail_screen.dart` shows complete Experience information and authenticated deletion.
 - `login_screen.dart` validates Django account credentials.
 - `api_client.dart` handles API requests and safe error messages.
 - `auth_state.dart` stores the current in-memory token and updates the interface.
 - `auth_guard.dart` protects actions that require login.
-- `experience_form.dart` provides experience inputs, date selection, validation, and confirmation.
+- `experience_form.dart` validates and submits authenticated Experience data to Django.
+- `experience.dart` provides a strongly typed JSON model matching the Django serializer.
 - `item_homepage.dart` stores the name, icon, color, and action of each menu item.
 - `portfolio_theme.dart` stores the colors and shared visual theme from the Django portfolio.
 - `form_validators.dart` stores validation rules that can be reused by different forms.
@@ -196,6 +215,20 @@ test/
 - Connected the project form to authenticated Django project creation
 - Added unit and widget tests for API, authentication, navigation, and submission
 - Added GitHub Actions checks and release APK artifact generation
+
+### Assignment 9
+
+- Created a generated JSON model that matches the Django Experience serializer
+- Added public Experience GET requests with search, category, and ordering parameters
+- Added loading, error, retry, empty, refresh, and responsive list states
+- Added a dedicated detail screen that displays every Experience field
+- Connected the Experience list to Home and the navigation drawer
+- Refactored the Experience form to use authenticated Django POST requests
+- Added expired token handling that clears the session and asks the user to log in again
+- Added authenticated Experience deletion with confirmation and automatic list refresh
+- Added MockClient tests for public GET, authenticated POST, authenticated DELETE, and 401 errors
+- Added a widget test for the Experience list and detail screen
+- Updated CI code generation, setup instructions, reflection, and AI disclosure
 
 ## Reflective Questions
 
@@ -270,9 +303,37 @@ test/
 
    For example, a title containing only spaces is rejected because the validator trims the input before checking it. An end date earlier than the start date is also rejected. A keyboard type or input widget cannot replace these validators. A keyboard can make input easier, but it cannot understand rules such as required text, minimum length, or valid date order.
 
+### Assignment 9
+
+1. **Why do we use generated JSON models instead of raw maps inside widgets?**
+
+   `@JsonSerializable(fieldRename: FieldRename.snake)` connects Dart camelCase names such as `startedOn` to Django snake_case names such as `started_on`. This keeps the mapping in one model instead of repeating string keys in widgets. Strongly typed fields also let the analyzer find mistakes before the application runs.
+
+   `@JsonKey(includeToJson: false)` prevents server-managed fields from being sent during POST requests. For example, Django creates the Experience `id`, `created_at`, and star information. Sending these values from Flutter could cause validation errors or let the client send data it should not control. The generated model prevents this bug while still allowing Flutter to read those fields from a GET response.
+
+2. **Why is the Future initialized in initState, and why does ApiClient throw ApiException?**
+
+   `build()` can run many times when the screen size, provider state, or another widget changes. Creating the request directly inside `build()` would send another GET request after every rebuild. Initializing the Future in `initState()` sends one request when the screen opens. The application only creates a new request when the user refreshes, retries, searches, or changes the filter.
+
+   `ApiClient` throws an `ApiException` for a non-success response because an HTTP error is different from valid empty data. Returning `null` would hide whether the server returned `401`, `403`, `500`, or invalid JSON. The exception keeps the status code and a safe message, so the interface can show an error, retry the request, or ask the user to log in again.
+
+3. **Why does the mobile application use TokenAuthentication while Django also keeps SessionAuthentication?**
+
+   `SessionAuthentication` is suitable for the Django website. The browser stores a session cookie and Django uses CSRF protection for unsafe requests. The Flutter application is a separate client and does not use the Django website cookie flow.
+
+   Flutter uses `TokenAuthentication` because it can store the token in `AuthState` and send `Authorization: Token <key>` with each protected request. Public GET requests do not need the token. Keeping both authentication classes lets the web interface and mobile application use the same backend in the way that fits each client.
+
+4. **What do the build and build_apk CI jobs do, and why are generated files ignored?**
+
+   The `build` job uses `very_good_workflows` to run repeatable Flutter quality checks. It installs dependencies, generates the JSON files, checks formatting, runs static analysis, runs tests, and collects coverage information. This job stops code with formatting, analyzer, or test problems from passing CI.
+
+   The `build_apk` job runs after `build` succeeds. It checks out the repository, installs Flutter packages, generates JSON code, builds a release APK, and uploads `app-release.apk` as a downloadable GitHub Actions artifact.
+
+   Generated `*.g.dart` files are ignored because they can always be recreated from the annotated model. Ignoring them avoids noisy generated changes and merge conflicts. CI runs `build_runner` before analysis and APK creation, so the generated files still exist when the jobs need them.
+
 ## AI Usage Disclosure
 
-I used OpenAI Codex in ChatGPT as a learning and development assistant for Tutorial 08, Assignment 7, Tutorial 09, Assignment 8, and Tutorial 10.
+I used OpenAI Codex in ChatGPT as a learning and development assistant for Tutorial 08, Assignment 7, Tutorial 09, Assignment 8, Tutorial 10, and Assignment 9.
 
 ### How AI Assisted Me
 
@@ -291,6 +352,11 @@ I used OpenAI Codex in ChatGPT as a learning and development assistant for Tutor
 - Helped adapt the Tutorial 10 API schema to my existing Django Project model
 - Helped implement token authentication, API loading, project submission, and CI/CD
 - Helped add tests for network errors, authentication state, and JSON requests
+- Helped match the Experience JSON model to the existing Django serializer
+- Helped connect the Experience list, detail, form, and delete flow to the Django API
+- Helped write MockClient tests for GET, POST, DELETE, and expired token responses
+- Helped find and fix a responsive category filter overflow found by a widget test
+- Helped answer the Assignment 9 reflection using examples from this application
 - Helped organize this README and explain Flutter concepts in simple English
 
 ### Prompt Strategy
@@ -306,6 +372,10 @@ During Tutorial 09, the first drawer header was too tall for the widget test scr
 During Assignment 8, the first reusable validator produced an awkward error message for some field names. I changed the article rule and used a clearer field name for the responsibility summary. One test also tried to tap a button after validation messages changed the form height. The feature worked, but the test produced a warning. I removed the unnecessary tap and ran all checks again. This showed that passing tests are not enough when the test output still contains warnings.
 
 During Tutorial 10, the provided Project example did not match all fields in my existing Django serializer. I kept my real project structure and adapted the Flutter model and form instead of replacing working backend data. I also moved slug generation to Django because a slug is an internal URL value and should not be entered manually in the mobile form. The tests identified older assertions that expected `403` for anonymous requests. I updated them to `401` because token authentication now correctly distinguishes unauthenticated and unauthorized requests.
+
+During Assignment 9, the old Experience form only displayed a local confirmation dialog. It did not save anything to Django. I replaced that behavior with an authenticated POST request and updated the old tests to use a mock Django response. A new widget test also found that the category dropdown overflowed at tablet width. I changed the filter fields to use equal space and ran the full test suite again.
+
+The AI could map fields from the serializer, but it could not confirm real account permissions, deployed CORS settings, or the final GitHub Actions result without running the application and CI in the real environment. I kept server errors visible through safe messages and will manually verify public viewing, login, saving, deletion, logout, and the downloadable APK after pushing the branch.
 
 The date picker prevents users from selecting an end date before the chosen start date. The form still includes a date order validator as a second safety check. I kept both because interface limits and data validation have different purposes.
 
@@ -334,3 +404,9 @@ The AI could not know my identity, class, design preference, or repository setup
 19. I asked the AI to read Tutorial 10 and divide backend integration into clear commits.
 20. I asked the AI to merge Assignment 8 and complete the first half without pushing.
 21. I asked the AI to finish authentication, project submission, CI/CD, tests, and documentation before the deadline.
+22. I asked the AI to read Assignment 9 and divide the integration into three balanced stages with conventional commits.
+23. I asked the AI to integrate Experience instead of Project because it matches my Assignment 6 endpoint and Assignment 8 form.
+24. I asked the AI to add a public list, complete detail page, search, category filter, refresh, and responsive states.
+25. I asked the AI to connect the Experience form to an authenticated Django POST request with expired token handling.
+26. I asked the AI to add authenticated deletion as a relevant feature beyond the minimum checklist.
+27. I asked the AI to add meaningful MockClient and widget tests, then audit the work against every rubric criterion.
