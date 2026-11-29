@@ -37,6 +37,23 @@ ApiClient _buildApiClient({String projectBody = '[]', int statusCode = 200}) {
           201,
         );
       }
+      if (request.url.path == '/api/v1/experiences/' &&
+          request.method == 'POST') {
+        final submitted = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            ...submitted,
+            'id': '58059c30-8d67-41d6-9da3-172c1aee58d8',
+            'category_label': 'Internship',
+            'is_ongoing': submitted['ended_on'] == null,
+            'created_at': '2026-11-29T00:00:00Z',
+            'star_count': 0,
+            'is_starred': false,
+            'starred_by_names': '',
+          }),
+          201,
+        );
+      }
       return http.Response(
         projectBody,
         statusCode,
@@ -76,7 +93,9 @@ Future<void> _pumpProjectForm(WidgetTester tester) async {
 }
 
 Future<void> _pumpExperienceForm(WidgetTester tester) async {
-  await tester.pumpWidget(_testApp(const ExperienceFormPage()));
+  await tester.pumpWidget(
+    _testApp(const ExperienceFormPage(), isLoggedIn: true),
+  );
 }
 
 Future<void> _tapVisibleText(WidgetTester tester, String text) async {
@@ -105,6 +124,11 @@ Future<void> _openProjectFormFromCard(WidgetTester tester) async {
 
 Future<void> _openExperienceFormFromCard(WidgetTester tester) async {
   await _tapVisibleText(tester, 'Add Experience');
+  await tester.pumpAndSettle();
+  expect(find.text('Welcome back'), findsOneWidget);
+  await tester.enterText(find.byKey(const Key('login-username')), 'owner');
+  await tester.enterText(find.byKey(const Key('login-password')), 'password');
+  await tester.tap(find.byKey(const Key('login-submit')));
   await tester.pumpAndSettle();
   expect(find.text('Add an Experience'), findsOneWidget);
 }
@@ -267,6 +291,12 @@ void main() {
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Add Experience'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome back'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('login-username')), 'owner');
+    await tester.enterText(find.byKey(const Key('login-password')), 'password');
+    await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pumpAndSettle();
 
     expect(find.text('Add an Experience'), findsOneWidget);
@@ -442,7 +472,8 @@ void main() {
       'Created requirements and worked with a product team.',
     );
     await _tapVisibleText(tester, 'Save Experience');
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Experience added successfully!'), findsOneWidget);
     expect(find.text('Title: Product Management Intern'), findsOneWidget);

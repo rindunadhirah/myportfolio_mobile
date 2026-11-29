@@ -111,7 +111,8 @@ class LeftDrawer extends StatelessWidget {
               color: PortfolioPalette.brown,
             ),
             title: const Text('Add Experience'),
-            onTap: () {
+            onTap: () async {
+              if (!await ensureLoggedIn(context) || !context.mounted) return;
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(

@@ -68,7 +68,9 @@ class ProjectCard extends StatelessWidget {
           _open(context, const ProjectFormPage());
         }
       case PortfolioAction.addExperience:
-        _open(context, const ExperienceFormPage());
+        if (await ensureLoggedIn(context) && context.mounted) {
+          _open(context, const ExperienceFormPage());
+        }
       case PortfolioAction.authentication:
         final authState = context.read<AuthState>();
         if (!authState.isLoggedIn) {
