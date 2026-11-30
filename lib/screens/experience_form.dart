@@ -1,8 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:myportofolio_mobile/models/experience.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/utils/form_validators.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/date_form_field.dart';
 import 'package:myportofolio_mobile/widgets/form_intro.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:provider/provider.dart';
 
 class ExperienceFormPage extends StatefulWidget {
   const ExperienceFormPage({super.key});
@@ -19,19 +24,23 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
   final _endDateController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _responsibilitiesController = TextEditingController();
+  final _thumbnailController = TextEditingController();
 
-  static const _categories = [
-    'Internship',
-    'Part-time',
-    'Program',
-    'Volunteer',
-    'Organization',
-  ];
+  static const _categories = <String, String>{
+    'internship': 'Internship',
+    'program': 'Program',
+    'research': 'Research',
+    'volunteer': 'Volunteer',
+    'part-time': 'Part-Time',
+    'full-time': 'Full-Time',
+    'freelance': 'Freelance',
+  };
 
-  String _category = _categories.first;
+  String _category = _categories.keys.first;
   DateTime? _startDate;
   DateTime? _endDate;
   bool _isOngoing = false;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -41,6 +50,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
     _endDateController.dispose();
     _descriptionController.dispose();
     _responsibilitiesController.dispose();
+    _thumbnailController.dispose();
     super.dispose();
   }
 
@@ -58,9 +68,9 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
   }
 
   String _formatDate(DateTime date) {
-    final day = date.day.toString().padLeft(2, '0');
     final month = date.month.toString().padLeft(2, '0');
-    return '$day/$month/${date.year}';
+    final day = date.day.toString().padLeft(2, '0');
+    return '${date.year}-$month-$day';
   }
 
   Future<void> _selectStartDate() async {
@@ -119,57 +129,119 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
 
   Future<void> _saveExperience() async {
     if (!_formKey.currentState!.validate()) return;
+    if (!await ensureLoggedIn(context) || !mounted) return;
 
     FocusScope.of(context).unfocus();
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Experience added successfully!'),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Title: ${_titleController.text.trim()}'),
-                Text('Organization: ${_organizationController.text.trim()}'),
-                Text('Category: $_category'),
-                Text('Start Date: ${_startDateController.text}'),
-                Text(
-                  'End Date: ${_isOngoing ? "Ongoing" : _endDateController.text}',
-                ),
-                Text('Description: ${_descriptionController.text.trim()}'),
-                Text(
-                  'Responsibilities: ${_responsibilitiesController.text.trim()}',
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('OK'),
-            ),
-          ],
-        );
-      },
+    setState(() => _isSubmitting = true);
+
+    final experience = Experience(
+      title: _titleController.text.trim(),
+      organization: _organizationController.text.trim(),
+      description: _descriptionController.text.trim(),
+      responsibilities: _splitLines(_responsibilitiesController.text),
+      category: _category,
+      thumbnail: _thumbnailController.text.trim().isEmpty
+          ? null
+          : _thumbnailController.text.trim(),
+      startedOn: _startDateController.text,
+      endedOn: _isOngoing ? null : _endDateController.text,
     );
 
-    if (!mounted) return;
-    _titleController.clear();
-    _organizationController.clear();
-    _startDateController.clear();
-    _endDateController.clear();
-    _descriptionController.clear();
-    _responsibilitiesController.clear();
+    try {
+      final savedExperience = await _createWithAuthentication(experience);
+      if (!mounted) return;
+      await _showSuccessDialog(savedExperience);
+      if (mounted) {
+        _resetForm();
+        if (Navigator.canPop(context)) Navigator.pop(context, true);
+      }
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<Experience> _createWithAuthentication(Experience experience) async {
+    final authState = context.read<AuthState>();
+    final apiClient = context.read<ApiClient>();
+
+    try {
+      return await apiClient.createExperience(
+        experience,
+        token: authState.token!,
+      );
+    } on ApiException catch (error) {
+      if (error.statusCode != 401) rethrow;
+
+      try {
+        await authState.logout();
+      } on ApiException {
+        // The local token is cleared even when server logout fails.
+      }
+      if (!mounted || !await ensureLoggedIn(context)) rethrow;
+
+      return apiClient.createExperience(experience, token: authState.token!);
+    }
+  }
+
+  Future<void> _showSuccessDialog(Experience experience) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Experience added successfully!'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Title: ${experience.title}'),
+            Text('Organization: ${experience.organization}'),
+            Text('Category: ${_categories[experience.category]}'),
+            Text('Start Date: ${experience.startedOn}'),
+            Text('End Date: ${experience.endedOn ?? 'Ongoing'}'),
+            Text('Description: ${experience.description}'),
+            Text('Responsibilities: ${experience.responsibilities.join(', ')}'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _resetForm() {
+    for (final controller in [
+      _titleController,
+      _organizationController,
+      _startDateController,
+      _endDateController,
+      _descriptionController,
+      _responsibilitiesController,
+      _thumbnailController,
+    ]) {
+      controller.clear();
+    }
     setState(() {
-      _category = _categories.first;
+      _category = _categories.keys.first;
       _startDate = null;
       _endDate = null;
       _isOngoing = false;
     });
     _formKey.currentState!.reset();
   }
+
+  List<String> _splitLines(String value) => value
+      .split('\n')
+      .map((item) => item.trim())
+      .where((item) => item.isNotEmpty)
+      .toList();
 
   @override
   Widget build(BuildContext context) {
@@ -237,17 +309,17 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     key: const Key('experience-category'),
-                    initialValue: _categories.first,
+                    initialValue: _category,
                     decoration: _fieldDecoration(
                       label: 'Experience Category',
                       hint: 'Choose a category',
                       icon: Icons.category_outlined,
                     ),
-                    items: _categories
+                    items: _categories.entries
                         .map(
-                          (category) => DropdownMenuItem(
-                            value: category,
-                            child: Text(category),
+                          (entry) => DropdownMenuItem(
+                            value: entry.key,
+                            child: Text(entry.value),
                           ),
                         )
                         .toList(),
@@ -309,7 +381,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                     maxLines: 5,
                     decoration: _fieldDecoration(
                       label: 'Responsibilities',
-                      hint: 'Explain your main contributions',
+                      hint: 'Write one responsibility per line',
                       icon: Icons.task_alt_outlined,
                     ),
                     validator: (value) => FormValidators.requiredText(
@@ -319,14 +391,38 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                       maxLength: 500,
                     ),
                   ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    key: const Key('experience-thumbnail'),
+                    controller: _thumbnailController,
+                    keyboardType: TextInputType.url,
+                    decoration: _fieldDecoration(
+                      label: 'Thumbnail URL (Optional)',
+                      hint: 'https://example.com/photo.png',
+                      icon: Icons.image_outlined,
+                    ),
+                    validator: FormValidators.optionalUrl,
+                  ),
                   const SizedBox(height: 24),
                   SizedBox(
                     height: 52,
                     child: ElevatedButton.icon(
                       key: const Key('save-experience'),
-                      onPressed: _saveExperience,
-                      icon: const Icon(Icons.save_outlined),
-                      label: const Text('Save Experience'),
+                      onPressed: _isSubmitting ? null : _saveExperience,
+                      icon: _isSubmitting
+                          ? const SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.cloud_upload_outlined),
+                      label: Text(
+                        _isSubmitting
+                            ? 'Saving Experience...'
+                            : 'Save Experience',
+                      ),
                     ),
                   ),
                 ],

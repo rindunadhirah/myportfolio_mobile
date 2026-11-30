@@ -22,6 +22,12 @@ class MyHomePage extends StatelessWidget {
       PortfolioAction.viewProjects,
     ),
     ItemHomepage(
+      'View Experience',
+      Icons.timeline_outlined,
+      PortfolioPalette.nudeCream,
+      PortfolioAction.viewExperiences,
+    ),
+    ItemHomepage(
       'Add Project',
       Icons.add_circle,
       PortfolioPalette.brown,
@@ -30,7 +36,7 @@ class MyHomePage extends StatelessWidget {
     ItemHomepage(
       'Add Experience',
       Icons.work_history_outlined,
-      PortfolioPalette.nudeCream,
+      PortfolioPalette.navySoft,
       PortfolioAction.addExperience,
     ),
   ];

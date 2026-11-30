@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:myportofolio_mobile/config.dart';
+import 'package:myportofolio_mobile/models/experience.dart';
 import 'package:myportofolio_mobile/models/project.dart';
 
 /// Describes a request that the Django API could not complete.
@@ -52,6 +53,44 @@ class ApiClient {
     }
   }
 
+  /// Loads public experience data with optional search and category filters.
+  Future<List<Experience>> getExperiences({
+    String search = '',
+    String category = '',
+    String ordering = 'newest',
+  }) async {
+    final query = <String, String>{
+      if (search.trim().isNotEmpty) 'search': search.trim(),
+      if (category.isNotEmpty) 'category': category,
+      'ordering': ordering,
+    };
+
+    try {
+      final response = await _client.get(
+        _uri('/api/v1/experiences/').replace(queryParameters: query),
+        headers: const {'Accept': 'application/json'},
+      );
+      _ensureSuccess(response);
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! List) {
+        throw const FormatException('Expected an experience list.');
+      }
+
+      return decoded
+          .map((item) => Experience.fromJson(item as Map<String, dynamic>))
+          .toList();
+    } on http.ClientException {
+      throw const ApiException(
+        'The portfolio server could not be reached. Please try again.',
+      );
+    } on FormatException {
+      throw const ApiException(
+        'The experience data could not be read. Please try again.',
+      );
+    }
+  }
+
   /// Creates a project using the current authenticated Django account.
   Future<Project> createProject(
     Project project, {
@@ -78,6 +117,57 @@ class ApiClient {
     } on FormatException {
       throw const ApiException(
         'The saved project could not be read. Please refresh the list.',
+      );
+    }
+  }
+
+  /// Creates an experience using the current authenticated Django account.
+  Future<Experience> createExperience(
+    Experience experience, {
+    required String token,
+  }) async {
+    try {
+      final response = await _client.post(
+        _uri('/api/v1/experiences/'),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'Authorization': 'Token $token',
+        },
+        body: jsonEncode(experience.toJson()),
+      );
+      _ensureSuccess(response);
+      return Experience.fromJson(
+        jsonDecode(response.body) as Map<String, dynamic>,
+      );
+    } on http.ClientException {
+      throw const ApiException(
+        'The portfolio server could not be reached. Please try again.',
+      );
+    } on FormatException {
+      throw const ApiException(
+        'The saved experience could not be read. Please refresh the list.',
+      );
+    }
+  }
+
+  /// Deletes an experience using an authenticated Django account.
+  Future<void> deleteExperience(
+    String experienceId, {
+    required String token,
+  }) async {
+    try {
+      final response = await _client.delete(
+        _uri('/api/v1/experiences/$experienceId/'),
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': 'Token $token',
+        },
+      );
+      _ensureSuccess(response);
+    } on http.ClientException {
+      throw const ApiException(
+        'The portfolio server could not be reached. Please try again.',
       );
     }
   }

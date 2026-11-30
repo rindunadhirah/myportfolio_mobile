@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:myportofolio_mobile/main.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/experience_list_screen.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/services/auth_state.dart';
@@ -37,11 +38,66 @@ ApiClient _buildApiClient({String projectBody = '[]', int statusCode = 200}) {
           201,
         );
       }
+      if (request.url.path == '/api/v1/experiences/' &&
+          request.method == 'POST') {
+        final submitted = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            ...submitted,
+            'id': '58059c30-8d67-41d6-9da3-172c1aee58d8',
+            'category_label': 'Internship',
+            'is_ongoing': submitted['ended_on'] == null,
+            'created_at': '2026-11-29T00:00:00Z',
+            'star_count': 0,
+            'is_starred': false,
+            'starred_by_names': '',
+          }),
+          201,
+        );
+      }
       return http.Response(
         projectBody,
         statusCode,
         headers: {'content-type': 'application/json'},
       );
+    }),
+  );
+}
+
+const _experienceBody = '''
+[
+  {
+    "id": "58059c30-8d67-41d6-9da3-172c1aee58d8",
+    "title": "Product Manager Mentee",
+    "organization": "SISTECH 2026",
+    "description": "Developed product requirements with a team.",
+    "responsibilities": ["Defined requirements.", "Validated the prototype."],
+    "category": "program",
+    "category_label": "Program",
+    "thumbnail": null,
+    "started_on": "2026-07-01",
+    "ended_on": "2026-08-31",
+    "is_ongoing": false,
+    "created_at": "2026-11-29T00:00:00Z",
+    "star_count": 2,
+    "is_starred": false,
+    "starred_by_names": "rindu, visitor"
+  }
+]
+''';
+
+ApiClient _buildExperienceApiClient() {
+  return ApiClient(
+    baseUrl: 'http://example.test',
+    client: MockClient((request) async {
+      if (request.url.path == '/api/v1/experiences/') {
+        return http.Response(
+          _experienceBody,
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
     }),
   );
 }
@@ -76,7 +132,9 @@ Future<void> _pumpProjectForm(WidgetTester tester) async {
 }
 
 Future<void> _pumpExperienceForm(WidgetTester tester) async {
-  await tester.pumpWidget(_testApp(const ExperienceFormPage()));
+  await tester.pumpWidget(
+    _testApp(const ExperienceFormPage(), isLoggedIn: true),
+  );
 }
 
 Future<void> _tapVisibleText(WidgetTester tester, String text) async {
@@ -105,6 +163,11 @@ Future<void> _openProjectFormFromCard(WidgetTester tester) async {
 
 Future<void> _openExperienceFormFromCard(WidgetTester tester) async {
   await _tapVisibleText(tester, 'Add Experience');
+  await tester.pumpAndSettle();
+  expect(find.text('Welcome back'), findsOneWidget);
+  await tester.enterText(find.byKey(const Key('login-username')), 'owner');
+  await tester.enterText(find.byKey(const Key('login-password')), 'password');
+  await tester.tap(find.byKey(const Key('login-submit')));
   await tester.pumpAndSettle();
   expect(find.text('Add an Experience'), findsOneWidget);
 }
@@ -221,6 +284,36 @@ void main() {
     expect(find.text('Best Final Project'), findsOneWidget);
   });
 
+  testWidgets('experience list loads API data and opens complete details', (
+    WidgetTester tester,
+  ) async {
+    final apiClient = _buildExperienceApiClient();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<ApiClient>.value(value: apiClient),
+          ChangeNotifierProvider(create: (_) => AuthState(apiClient)),
+        ],
+        child: const MaterialApp(home: ExperienceListScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Product Manager Mentee'), findsOneWidget);
+    expect(find.text('SISTECH 2026'), findsOneWidget);
+
+    await tester.tap(find.text('Product Manager Mentee'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Experience Details'), findsOneWidget);
+    expect(
+      find.text('Developed product requirements with a team.'),
+      findsOneWidget,
+    );
+    expect(find.text('Defined requirements.'), findsOneWidget);
+    expect(find.text('Validated the prototype.'), findsOneWidget);
+  });
+
   testWidgets('project card opens the form and Back returns home', (
     WidgetTester tester,
   ) async {
@@ -267,6 +360,12 @@ void main() {
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Add Experience'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome back'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('login-username')), 'owner');
+    await tester.enterText(find.byKey(const Key('login-password')), 'password');
+    await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pumpAndSettle();
 
     expect(find.text('Add an Experience'), findsOneWidget);
@@ -442,7 +541,8 @@ void main() {
       'Created requirements and worked with a product team.',
     );
     await _tapVisibleText(tester, 'Save Experience');
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Experience added successfully!'), findsOneWidget);
     expect(find.text('Title: Product Management Intern'), findsOneWidget);
